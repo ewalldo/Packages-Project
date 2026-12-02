@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace LootSystem
@@ -16,5 +17,16 @@ namespace LootSystem
         public override string DisplayName => pool != null ? $"{pool.name} (nested)" : "(missing pool)";
 
         public override bool IsValid => pool != null;
+
+        public override void ResolveReward(IRandomProvider random, int curDepth, List<LootDrop> output)
+        {
+            if (curDepth >= LootPool.MaxNestingDepth)
+            {
+                Debug.LogWarning("LootPool: Maximum nesting depth reached. Skipping current reward");
+                return;
+            }
+
+            pool.PullInto(pulls, random, curDepth, output);
+        }
     }
 }

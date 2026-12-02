@@ -14,42 +14,25 @@ namespace LootSystem
         /// </summary>
         [Range(0f, 1f)] public float weight;
         /// <summary>
-        /// The GameObject representing this item
+        /// What this item drops (a prefab, a nested pool, a custom reward, ...)
         /// </summary>
-        public GameObject item;
-        /// <summary>
-        /// The minimum amount of copies it should reward when pulled from the pool
-        /// </summary>
-        public int minCountItem;
-        /// <summary>
-        /// The maximum amount of copies it should reward when pulled from the pool
-        /// </summary>
-        public int maxCountItem;
+        [SerializeReference] public LootReward reward;
 
         /// <summary>
         /// Instantiate a new loot item with the default values
         /// </summary>
         public LootPoolItem()
-            : this(0, null, 1, 1) { }
+            : this(0, null) { }
 
         /// <summary>
         /// Instantiate a new loot item
         /// </summary>
         /// <param name="weight">The chance of this item being pulled from the pool</param>
-        /// <param name="item">The GameObject representing this item</param>
-        /// <param name="minCountItem">The minimum amount of copies it should reward when pulled from the pool</param>
-        /// <param name="maxCountItem">The maximum amount of copies it should reward when pulled from the pool</param>
-        public LootPoolItem(float weight, GameObject item, int minCountItem, int maxCountItem)
+        /// <param name="reward">Which reward this item drops</param>
+        public LootPoolItem(float weight, LootReward reward)
         {
             this.weight = Mathf.Clamp01(weight);
-            this.item = item;
-            this.minCountItem = minCountItem >= 0 ? minCountItem : 0;
-            this.maxCountItem = maxCountItem >= 0 ? maxCountItem : 0;
-
-            if (this.minCountItem > this.maxCountItem)
-            {
-                this.maxCountItem = this.minCountItem;
-            }
+            this.reward = reward;
         }
     }
 }

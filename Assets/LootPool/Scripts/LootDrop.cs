@@ -1,14 +1,12 @@
-using UnityEngine;
-
 namespace LootSystem
 {
 	public readonly struct LootDrop
 	{
-		public readonly GameObject Reward;
+		public readonly LootReward Reward;
 
 		public readonly int Amount;
 
-        public LootDrop(GameObject reward, int amount)
+        public LootDrop(LootReward reward, int amount)
         {
             Reward = reward;
             Amount = amount;

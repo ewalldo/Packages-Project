@@ -1,138 +1,340 @@
 using System;
+using System.Collections.Generic;
 using UnityEditor;
-using UnityEditorInternal;
+using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace LootSystem
 {
-    [CustomEditor(typeof(LootPool))]
     public abstract class LootPoolEditor : Editor
     {
         protected LootPool lootPool;
+        protected SerializedProperty lootListProperty;
 
-        protected ReorderableList lootList;
+        protected ListView listView;
+        protected VisualElement visualizationContainer;
 
-        private SerializedProperty lootListProperty;
+        private static List<Type> rewardTypes;
+        private static List<string> rewardTypeNames;
 
-        private readonly float listItemHeight = 40f;
-        private readonly float listItemSpacing = 2f;
-
-        private GUIStyle smallHeaderStyle;
-        private GUIStyle bigHeaderStyle;
-
-        protected readonly float progressBarHeight = 25f;
-
-        protected virtual void OnEnable()
+        public override VisualElement CreateInspectorGUI()
         {
             lootPool = target as LootPool;
-
             lootListProperty = serializedObject.FindProperty(LootPool.GetNameOfLootPool);
-            lootList = CreateReorderableList(lootListProperty, DrawList, AddToList);
 
-            smallHeaderStyle = StyleUtils.GetSmallHeaderStyle();
-            bigHeaderStyle = StyleUtils.GetBigHeaderStyle();
+            EnsureRewardTypes();
+
+            VisualElement root = new VisualElement();
+            root.style.paddingTop = 4;
+
+            root.Add(BuildHeader());
+            root.Add(BuildListView());
+
+            VisualElement toolbar = new VisualElement();
+            root.Add(toolbar);
+            BuildToolbar(toolbar);
+
+            root.Add(BuildVisualizationSection());
+            //root.Add(BuildSimulationSection()); // Placeholder TODO
+
+            RefreshVisualization();
+
+            return root;
         }
 
-        public override void OnInspectorGUI()
+        private VisualElement BuildHeader()
         {
-            //base.OnInspectorGUI();
-            serializedObject.Update();
+            VisualElement header = new VisualElement();
+            header.style.marginBottom = 10;
 
-            EditorGUILayout.LabelField("<color=white>Loot Pool</color>", smallHeaderStyle);
-            EditorGUILayout.LabelField($"<color=white>{lootPool.name}</color>", bigHeaderStyle);
+            Label subtitle = new Label(ObjectNames.NicifyVariableName(target.GetType().Name));
+            subtitle.style.unityTextAlign = TextAnchor.MiddleCenter;
+            subtitle.style.fontSize = 11;
+            subtitle.style.opacity = 0.6f;
+            header.Add(subtitle);
 
-            EditorGUILayout.Space(10);
+            Label title = new Label(lootPool.name);
+            title.style.unityFontStyleAndWeight = FontStyle.Bold;
+            title.style.fontSize = 18;
+            title.style.unityTextAlign = TextAnchor.MiddleCenter;
+            header.Add(title);
 
-            EditorGUI.BeginChangeCheck();
-
-            lootList.DoLayoutList();
-
-            if (EditorGUI.EndChangeCheck())
-            {
-                serializedObject.ApplyModifiedProperties();
-            }
-
-            EditorGUILayout.Space(5);
-
-            EditorGUILayout.LabelField("<color=white>Loot</color>", bigHeaderStyle);
-
-            Rect percentageRect = EditorGUILayout.BeginVertical();
-
-            DrawListTable(percentageRect);
-
-            EditorGUILayout.Space((progressBarHeight * lootPool.LootPoolList.Count) + progressBarHeight);
-            EditorGUILayout.EndVertical();
+            return header;
         }
 
-        protected abstract void DrawList(Rect rect, int index, bool isActive, bool isFocused);
-
-        private ReorderableList CreateReorderableList(SerializedProperty property, ReorderableList.ElementCallbackDelegate drawCallback, ReorderableList.AddCallbackDelegate addCallback)
+        private ListView BuildListView()
         {
-            ReorderableList list = new ReorderableList(serializedObject, property, true, false, true, true)
+            listView = new ListView()
             {
-                elementHeight = (listItemHeight + listItemSpacing) * 2,
-                drawElementCallback = drawCallback,
-                onAddCallback = addCallback
+                bindingPath = LootPool.GetNameOfLootPool,
+                headerTitle = "Loot Pool",
+                showFoldoutHeader = true,
+                showAddRemoveFooter = true,
+                showBorder = true,
+                reorderable = true,
+                reorderMode = ListViewReorderMode.Animated,
+                selectionType = SelectionType.Single,
+                virtualizationMethod = CollectionVirtualizationMethod.DynamicHeight,
+                makeItem = MakeRow,
+                bindItem = BindRow,
+                unbindItem = UnbindRow
             };
 
-            return list;
+            listView.itemsAdded += OnItemsAdded;
+            listView.itemsRemoved += _ => ScheduleRefresh();
+            listView.itemIndexChanged += (_, __) => ScheduleRefresh();
+
+            return listView;
         }
 
-        private void AddToList(ReorderableList list)
+        private VisualElement MakeRow()
         {
-            int index = list.serializedProperty.arraySize;
-            list.serializedProperty.arraySize++;
-            list.index = index;
+            VisualElement row = new VisualElement();
+            row.style.paddingTop = 4;
+            row.style.paddingBottom = 6;
+            row.style.paddingLeft = 4;
+            row.style.paddingRight = 4;
 
-            SerializedProperty element = list.serializedProperty.GetArrayElementAtIndex(index);
-            InitializeElement(element);
-        }
+            EnsureRewardTypes();
 
-        private void InitializeElement(SerializedProperty element)
-        {
-            element.FindPropertyRelative(nameof(LootPoolItem.weight)).floatValue = 0f;
-            element.FindPropertyRelative(nameof(LootPoolItem.item)).objectReferenceValue = null;
-            element.FindPropertyRelative(nameof(LootPoolItem.minCountItem)).intValue = 1;
-            element.FindPropertyRelative(nameof(LootPoolItem.maxCountItem)).intValue = 1;
-        }
-
-        protected void DrawItem(ReorderableList list, Rect rect, int index, Action<float> onSliderChanged)
-        {
-            SerializedProperty element = list.serializedProperty.GetArrayElementAtIndex(index);
-
-            // 76% + 2% + 10% + 2% + 10%
-            float itemWidth = rect.width * 0.76f;
-            float minMaxWidth = rect.width * 0.10f;
-            float spacing = rect.width * 0.02f;
-
-            EditorGUI.LabelField(new Rect(rect.x + (rect.width * 0.00f), rect.y, itemWidth, listItemHeight / 2), "<color=white>Item</color>", smallHeaderStyle);
-            EditorGUI.LabelField(new Rect(rect.x + (itemWidth + spacing), rect.y, minMaxWidth, listItemHeight / 2), "<color=white>Min</color>", smallHeaderStyle);
-            EditorGUI.LabelField(new Rect(rect.x + (itemWidth + minMaxWidth + spacing * 2), rect.y, minMaxWidth, listItemHeight / 2), "<color=white>Max</color>", smallHeaderStyle);
-
-            EditorGUI.PropertyField(new Rect(rect.x + (rect.width * 0.00f), rect.y + (listItemHeight / 2), itemWidth, listItemHeight / 2), element.FindPropertyRelative(nameof(LootPoolItem.item)), GUIContent.none);
-            EditorGUI.PropertyField(new Rect(rect.x + (itemWidth + spacing), rect.y + (listItemHeight / 2), minMaxWidth, listItemHeight / 2), element.FindPropertyRelative(nameof(LootPoolItem.minCountItem)), GUIContent.none);
-            EditorGUI.PropertyField(new Rect(rect.x + (itemWidth + minMaxWidth + spacing * 2), rect.y + (listItemHeight / 2), minMaxWidth, listItemHeight / 2), element.FindPropertyRelative(nameof(LootPoolItem.maxCountItem)), GUIContent.none);
-
-            EditorGUI.LabelField(new Rect(rect.x, rect.y + listItemHeight, rect.width, listItemHeight / 2), "Drop Chance (0~1)");
-            EditorGUI.BeginChangeCheck();
-            float weight = EditorGUI.Slider(new Rect(rect.x, rect.y + (listItemHeight + listItemHeight / 2), rect.width, listItemHeight / 2), element.FindPropertyRelative(nameof(LootPoolItem.weight)).floatValue, 0f, 1f);
-            if (EditorGUI.EndChangeCheck())
+            DropdownField rewardTypeDropdown = new DropdownField("Reward", rewardTypeNames, -1) { name = "rewardType" };
+            rewardTypeDropdown.RegisterValueChangedCallback(evt =>
             {
-                weight = Mathf.Clamp01(weight);
-                onSliderChanged?.Invoke(weight);
+                if (row.userData is int index)
+                    OnRewardTypeChanged(index, evt.newValue, row);
+            });
+            row.Add(rewardTypeDropdown);
+
+            VisualElement rewardFields = new VisualElement { name = "rewardFields" };
+            rewardFields.style.marginBottom = 2;
+            row.Add(rewardFields);
+
+            VisualElement weightRow = new VisualElement();
+            weightRow.style.flexDirection = FlexDirection.Row;
+            weightRow.style.alignItems = Align.Center;
+            weightRow.style.marginTop = 4;
+
+            Label weightLabel = new Label("Drop chance");
+            weightLabel.style.width = 76;
+            weightRow.Add(weightLabel);
+
+            Slider slider = new Slider(0f, 1f) { name = "weight", showInputField = true };
+            slider.style.flexGrow = 1;
+            slider.RegisterValueChangedCallback(evt =>
+            {
+                if (row.userData is int index)
+                    OnWeightChanged(index, Mathf.Clamp01(evt.newValue), row);
+            });
+            weightRow.Add(slider);
+
+            Label percent = new Label("0%") { name = "percent" };
+            percent.style.width = 52;
+            percent.style.unityTextAlign = TextAnchor.MiddleRight;
+            weightRow.Add(percent);
+
+            row.Add(weightRow);
+
+            return row;
+        }
+
+        private void BindRow(VisualElement row, int index)
+        {
+            row.userData = index;
+
+            UnbindRow(row, index);
+
+            SerializedProperty element = lootListProperty.GetArrayElementAtIndex(index);
+
+            SerializedProperty rewardProperty = element.FindPropertyRelative(nameof(LootPoolItem.reward));
+            DropdownField rewardTypeDropdown = row.Q<DropdownField>("rewardType");
+            rewardTypeDropdown.SetValueWithoutNotify(CurrentRewardTypeName(rewardProperty));
+            BuildRewardFields(row.Q<VisualElement>("rewardFields"), rewardProperty);
+
+            float weight = element.FindPropertyRelative(nameof(LootPoolItem.weight)).floatValue;
+            row.Q<Slider>("weight").SetValueWithoutNotify(weight);
+            UpdatePercentLabel(row, weight);
+        }
+
+        private void UnbindRow(VisualElement row, int index)
+        {
+            VisualElement rewardFields = row.Q<VisualElement>("rewardFields");
+
+            if (rewardFields != null)
+            {
+                foreach (PropertyField field in rewardFields.Query<PropertyField>().ToList())
+                    field.Unbind();
+                rewardFields.Clear();
             }
         }
 
-        protected abstract void DrawListTable(Rect tableRect);
-
-        protected void DrawProgressBar(Rect rect, LootPoolItem lootItem)
+        private void OnItemsAdded(IEnumerable<int> indices)
         {
-            EditorGUI.ProgressBar(rect, lootItem.weight, GetProgressBarMessage(lootItem));
+            serializedObject.Update();
+
+            // Newly added array elements copy the previous element's values; reset them to sane defaults
+            // and default the reward to a PrefabReward (the most common case).
+            foreach (int index in indices)
+            {
+                SerializedProperty element = lootListProperty.GetArrayElementAtIndex(index);
+                element.FindPropertyRelative(nameof(LootPoolItem.weight)).floatValue = 0f;
+                element.FindPropertyRelative(nameof(LootPoolItem.reward)).managedReferenceValue = new PrefabReward();
+            }
+
+            serializedObject.ApplyModifiedProperties();
+
+            ScheduleRefresh();
+            listView.schedule.Execute(() => listView.RefreshItems());
         }
 
-        private string GetProgressBarMessage(LootPoolItem lootItem)
+        protected void ScheduleRefresh()
         {
-            return $"{lootItem.item.name}: ({lootItem.minCountItem}~{lootItem.maxCountItem}) - {lootItem.weight * 100:F2}% chance";
+            if (listView != null)
+                listView.schedule.Execute(RefreshVisualization);
+            else
+                RefreshVisualization();
+        }
+
+        protected virtual void BuildToolbar(VisualElement container) { }
+
+        private VisualElement BuildVisualizationSection()
+        {
+            VisualElement section = new VisualElement();
+            section.style.marginTop = 12;
+
+            Label heading = new Label("Loot Distribution");
+            heading.style.unityFontStyleAndWeight = FontStyle.Bold;
+            heading.style.fontSize = 13;
+            heading.style.marginBottom = 6;
+            heading.style.unityTextAlign = TextAnchor.MiddleCenter;
+            section.Add(heading);
+
+            visualizationContainer = new VisualElement();
+            section.Add(visualizationContainer);
+
+            return section;
+        }
+
+        private void BuildRewardFields(VisualElement container, SerializedProperty rewardProperty)
+        {
+            container.Clear();
+
+            if (rewardProperty == null || rewardProperty.managedReferenceValue == null)
+                return;
+
+            // Draw each field of the concrete reward type directly (no managed-reference foldout wrapper)
+            SerializedProperty end = rewardProperty.GetEndProperty();
+            SerializedProperty iterator = rewardProperty.Copy();
+            bool enterChildren = true;
+
+            while (iterator.NextVisible(enterChildren) && !SerializedProperty.EqualContents(iterator, end))
+            {
+                enterChildren = false;
+                PropertyField field = new PropertyField();
+                field.BindProperty(iterator.Copy());
+                field.RegisterValueChangeCallback(_ => ScheduleRefresh());
+                container.Add(field);
+            }
+        }
+
+        protected abstract void RefreshVisualization();
+
+        protected abstract void OnWeightChanged(int index, float newWeight, VisualElement row);
+
+        private void OnRewardTypeChanged(int index, string typeName, VisualElement row)
+        {
+            int typeIndex = rewardTypeNames.IndexOf(typeName);
+            if (typeIndex < 0)
+                return;
+
+            Type type = rewardTypes[typeIndex];
+            SerializedProperty rewardProperty = lootListProperty.GetArrayElementAtIndex(index).FindPropertyRelative(nameof(LootPoolItem.reward));
+
+            // Nothing to do if the type is already what the dropdown says.
+            if (rewardProperty.managedReferenceValue != null && rewardProperty.managedReferenceValue.GetType() == type)
+                return;
+
+            rewardProperty.managedReferenceValue = Activator.CreateInstance(type);
+            serializedObject.ApplyModifiedProperties();
+            serializedObject.Update();
+
+            SerializedProperty refreshed = lootListProperty.GetArrayElementAtIndex(index).FindPropertyRelative(nameof(LootPoolItem.reward));
+            BuildRewardFields(row.Q<VisualElement>("rewardFields"), refreshed);
+
+            ScheduleRefresh();
+            listView.schedule.Execute(() => listView.RefreshItems());
+        }
+
+        private static void EnsureRewardTypes()
+        {
+            if (rewardTypes != null)
+                return;
+
+            rewardTypes = new List<Type>();
+            rewardTypeNames = new List<string>();
+
+            foreach (Type type in TypeCache.GetTypesDerivedFrom<LootReward>())
+            {
+                if (type.IsAbstract)
+                    continue;
+
+                rewardTypes.Add(type);
+                rewardTypeNames.Add(ObjectNames.NicifyVariableName(type.Name));
+            }
+        }
+
+        private static string CurrentRewardTypeName(SerializedProperty rewardProperty)
+        {
+            object value = rewardProperty.managedReferenceValue;
+            if (value == null)
+                return null;
+
+            int index = rewardTypes.IndexOf(value.GetType());
+            return index >= 0 ? rewardTypeNames[index] : null;
+        }
+
+        protected static void UpdatePercentLabel(VisualElement row, float weight)
+        {
+            Label percent = row.Q<Label>("percent");
+            if (percent != null)
+                percent.text = $"{weight * 100f:0.#}%";
+        }
+
+        protected static VisualElement BuildBar(string label, float fraction, string valueText, Color color)
+        {
+            VisualElement container = new VisualElement();
+            container.style.marginBottom = 6;
+
+            VisualElement labelRow = new VisualElement();
+            labelRow.style.flexDirection = FlexDirection.Row;
+            labelRow.style.justifyContent = Justify.SpaceBetween;
+            labelRow.Add(new Label(label));
+            labelRow.Add(new Label(valueText));
+            container.Add(labelRow);
+
+            VisualElement track = new VisualElement();
+            track.style.height = 10;
+            track.style.marginTop = 2;
+            track.style.backgroundColor = new Color(0f, 0f, 0f, 0.2f);
+            SetRadius(track, 3);
+
+            VisualElement fill = new VisualElement();
+            fill.style.height = 10;
+            fill.style.width = Length.Percent(Mathf.Clamp01(fraction) * 100f);
+            fill.style.backgroundColor = color;
+            SetRadius(fill, 3);
+            track.Add(fill);
+
+            container.Add(track);
+            return container;
+        }
+
+        protected static void SetRadius(VisualElement element, float radius)
+        {
+            element.style.borderTopLeftRadius = radius;
+            element.style.borderTopRightRadius = radius;
+            element.style.borderBottomLeftRadius = radius;
+            element.style.borderBottomRightRadius = radius;
         }
     }
 }

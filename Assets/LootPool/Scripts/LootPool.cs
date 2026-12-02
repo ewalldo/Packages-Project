@@ -7,9 +7,39 @@ namespace LootSystem
     {
         [SerializeField] protected List<LootPoolItem> lootPool = new List<LootPoolItem>();
 
+        /// <summary>
+        /// Safety limit for recursion through nested loot pools.
+        /// </summary>
+        public const int MaxNestingDepth = 10;
+
         public IReadOnlyList<LootPoolItem> LootPoolList => lootPool;
 
-        public abstract List<LootDrop> PullLoot(int numberOfPulls = 1, IRandomProvider random = null);
+        /// <summary>
+        /// Pull loot from the loot pool
+        /// </summary>
+        /// <param name="numberOfPulls">How many times it should pull from the pool</param>
+        /// <param name="random">The source for the random number generator, defaults to <see cref="UnityRandomProvider"/> when null</param>
+        /// <returns>List of LootDrop containing the pulled loot information</returns>
+        public List<LootDrop> PullLoot(int numberOfPulls = 1, IRandomProvider random = null)
+        {
+            List<LootDrop> pulledLoot = new List<LootDrop>();
+            List<int> hits;
+
+            IRandomProvider rng = random ?? UnityRandomProvider.Shared;
+
+            for (int pulls = 0; pulls < numberOfPulls; pulls++)
+            {
+                hits = SelectHits(lootPool, rng);
+
+                foreach (int hit in hits)
+                {
+                    LootPoolItem pulledItem = lootPool[hit];
+                    ResolveReward(pulledItem.reward, rng, 0, pulledLoot);
+                }
+            }
+
+            return pulledLoot;
+        }
 
         /// <summary>
         /// Pulls and spawn the loot from the loot pool
@@ -26,14 +56,41 @@ namespace LootSystem
 
             foreach (LootDrop drop in pulledLoot)
             {
-                for (int i = 0; i < drop.Amount; i++)
+                if (drop.Reward is PrefabReward prefabReward && prefabReward != null)
                 {
-                    GameObject spawnedLoot = Instantiate(drop.Reward, spawnParent);
-                    spawnedLoot.transform.position = new Vector3(
-                        spawnPosition.x + rng.NextFloat(-offsetRange.x, offsetRange.x),
-                        spawnPosition.y + rng.NextFloat(-offsetRange.y, offsetRange.y),
-                        spawnPosition.z + rng.NextFloat(-offsetRange.z, offsetRange.z));
-                    spawnedLoot.transform.rotation = Quaternion.identity;
+                    for (int i = 0; i < drop.Amount; i++)
+                    {
+                        GameObject spawnedLoot = Instantiate(prefabReward.prefab, spawnParent);
+                        spawnedLoot.transform.position = new Vector3(
+                            spawnPosition.x + rng.NextFloat(-offsetRange.x, offsetRange.x),
+                            spawnPosition.y + rng.NextFloat(-offsetRange.y, offsetRange.y),
+                            spawnPosition.z + rng.NextFloat(-offsetRange.z, offsetRange.z));
+                        spawnedLoot.transform.rotation = Quaternion.identity;
+                    }
+                }
+            }
+        }
+
+        protected void ResolveReward(LootReward reward, IRandomProvider random, int curDepth, List<LootDrop> output)
+        {
+            if (reward == null || !reward.IsValid)
+                return;
+
+            reward.ResolveReward(random, curDepth, output);
+        }
+
+        internal void PullInto(int numberOfPulls, IRandomProvider random, int curDepth, List<LootDrop> output)
+        {
+            List<int> hits;
+
+            for (int pulls = 0; pulls < numberOfPulls; pulls++)
+            {
+                hits = SelectHits(lootPool, random);
+
+                foreach (int hit in hits)
+                {
+                    LootPoolItem pulledItem = lootPool[hit];
+                    ResolveReward(pulledItem.reward, random, curDepth + 1, output);
                 }
             }
         }
@@ -76,14 +133,17 @@ namespace LootSystem
         {
             foreach (LootPoolItem item in lootItems)
             {
-                if (item.minCountItem < 0)
-                    item.minCountItem = 0;
-                if (item.maxCountItem < 0)
-                    item.maxCountItem = 0;
-
-                if (item.minCountItem > item.maxCountItem)
+                if (item.reward is PrefabReward prefabReward)
                 {
-                    item.maxCountItem = item.minCountItem;
+                    if (prefabReward.minCountItem < 0)
+                        prefabReward.minCountItem = 0;
+                    if (prefabReward.maxCountItem < 0)
+                        prefabReward.maxCountItem = 0;
+
+                    if (prefabReward.minCountItem > prefabReward.maxCountItem)
+                    {
+                        prefabReward.maxCountItem = prefabReward.minCountItem;
+                    }
                 }
             }
         }

@@ -1,36 +1,51 @@
-using UnityEngine;
+using System.Collections.Generic;
 using UnityEditor;
+using UnityEngine.UIElements;
 
 namespace LootSystem
 {
     [CustomEditor(typeof(IndependentLootPool))]
     public class IndependentLootPoolEditor : LootPoolEditor
     {
-        private IndependentLootPool independentLootPool;
-
-        protected override void OnEnable()
+        protected override void OnWeightChanged(int index, float newWeight, VisualElement row)
         {
-            base.OnEnable();
+            // On an Independent Loot Pool, weights are unrelated to each other, so write the value straight back.
+            SerializedProperty element = lootListProperty.GetArrayElementAtIndex(index);
+            element.FindPropertyRelative(nameof(LootPoolItem.weight)).floatValue = newWeight;
+            serializedObject.ApplyModifiedProperties();
 
-            independentLootPool = target as IndependentLootPool;
+            UpdatePercentLabel(row, newWeight);
+            RefreshVisualization();
         }
 
-        protected override void DrawList(Rect rect, int index, bool isActive, bool isFocused)
+        protected override void RefreshVisualization()
         {
-            SerializedProperty element = lootList.serializedProperty.GetArrayElementAtIndex(index);
-            DrawItem(lootList, rect, index, (weight) => element.FindPropertyRelative(nameof(LootPoolItem.weight)).floatValue = weight);
-        }
+            if (visualizationContainer == null)
+                return;
 
-        protected override void DrawListTable(Rect tableRect)
-        {
-            for (int i = 0; i < lootPool.LootPoolList.Count; i++)
+            visualizationContainer.Clear();
+
+            IReadOnlyList<LootPoolItem> items = lootPool.LootPoolList;
+
+            if (items.Count == 0)
             {
-                Rect messageRect = new Rect(tableRect.x, tableRect.y + (progressBarHeight * i), tableRect.width, progressBarHeight);
-                if (lootPool.LootPoolList[i].item == null)
-                    EditorGUI.HelpBox(messageRect, $"Loot Pool at index {i}: Missing Game Object", MessageType.Warning);
-                else
-                    DrawProgressBar(messageRect, lootPool.LootPoolList[i]);
+                visualizationContainer.Add(new HelpBox("The loot pool is currently empty.", HelpBoxMessageType.Info));
+                return;
             }
+
+            for (int i = 0; i < items.Count; i++)
+            {
+                LootReward reward = items[i].reward;
+                if (reward == null || !reward.IsValid)
+                {
+                    visualizationContainer.Add(new HelpBox($"Loot item at index {i}: reward not configured.", HelpBoxMessageType.Warning));
+                    continue;
+                }
+
+                visualizationContainer.Add(BuildBar(reward.DisplayName, items[i].weight, $"{items[i].weight * 100f:0.#}%", StyleUtils.GetItemColor(i)));
+            }
+
+            visualizationContainer.Add(new HelpBox("Each item rolls independently, so the chances do not need to add up to 100%.", HelpBoxMessageType.Info));
         }
     }
 }

@@ -1,5 +1,7 @@
-using UnityEngine;
+using System.Collections.Generic;
 using UnityEditor;
+using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace LootSystem
 {
@@ -8,34 +10,84 @@ namespace LootSystem
     {
         private DependentLootPool dependentLootPool;
 
-        protected override void OnEnable()
+        protected override void OnWeightChanged(int index, float newWeight, VisualElement row)
         {
-            base.OnEnable();
+            if (dependentLootPool == null)
+                dependentLootPool = target as DependentLootPool;
 
-            dependentLootPool = target as DependentLootPool;
+            // ValidateWeights redistributes the other items' weights and mutates the ScriptableObject directly bypassing the SerializedObject flow.
+            // Record the object for undo and mark it dirty ourselves, otherwise the change is neither undoable or saved to disk.
+            Undo.RecordObject(dependentLootPool, "Change Loot Drop Chance");
+            dependentLootPool.ValidateWeights(index, newWeight);
+            EditorUtility.SetDirty(dependentLootPool);
+            serializedObject.Update();
+
+            UpdatePercentLabel(row, dependentLootPool.LootPoolList[index].weight);
+            RefreshVisualization();
+            listView.schedule.Execute(() => listView.RefreshItems());
         }
 
-        protected override void DrawList(Rect rect, int index, bool isActive, bool isFocused)
+        protected override void RefreshVisualization()
         {
-            DrawItem(lootList, rect, index, (weight) => dependentLootPool.ValidateWeights(index, weight));
-        }
+            if (visualizationContainer == null)
+                return;
 
-        protected override void DrawListTable(Rect tableRect)
-        {
-            float dependentLootTotal = 0f;
-            for (int i = 0; i < lootPool.LootPoolList.Count; i++)
+            visualizationContainer.Clear();
+
+            IReadOnlyList<LootPoolItem> items = lootPool.LootPoolList;
+
+            if (items.Count == 0)
             {
-                dependentLootTotal += lootPool.LootPoolList[i].weight;
-
-                Rect messageRect = new Rect(tableRect.x, tableRect.y + (progressBarHeight * i), tableRect.width, progressBarHeight);
-                if (lootPool.LootPoolList[i].item == null)
-                    EditorGUI.HelpBox(messageRect, $"Dependent Loot Pool at index {i}: Missing Game Object", MessageType.Warning);
-                else
-                    DrawProgressBar(messageRect, lootPool.LootPoolList[i]);
+                visualizationContainer.Add(new HelpBox("The loot pool is currently empty.", HelpBoxMessageType.Info));
+                return;
             }
 
-            if (dependentLootTotal < 1f)
-                EditorGUI.ProgressBar(new Rect(tableRect.x, tableRect.y + (progressBarHeight * lootPool.LootPoolList.Count), tableRect.width, progressBarHeight), (1 - dependentLootTotal), $" --- No Item ---  - {(1 - dependentLootTotal) * 100:F2}%");
+            List<PieChartElement.Slice>  slices = new List<PieChartElement.Slice>();
+            float total = 0f;
+            bool hasInvalid = false;
+
+            for (int i = 0; i < items.Count; i++)
+            {
+                total += items[i].weight;
+
+                LootReward reward = items[i].reward;
+                if (reward == null || !reward.IsValid)
+                {
+                    hasInvalid = true;
+                    continue;
+                }
+
+                if (items[i].weight <= 0f)
+                    continue;
+
+                slices.Add(new PieChartElement.Slice
+                {
+                    label = $"{reward.DisplayName}  ({items[i].weight * 100f:0.#}%)",
+                    value = items[i].weight,
+                    color = StyleUtils.GetItemColor(i)
+                });
+            }
+
+            float noDrop = Mathf.Clamp01(1f - total);
+            if (noDrop > 0.001f) // Ignore sub-0.1% remainders: they are almost always floating-point residue from weight redistribution
+            {
+                slices.Add(new PieChartElement.Slice
+                {
+                    label = $"No drop  ({noDrop * 100f:0.#}%)",
+                    value = noDrop,
+                    color = StyleUtils.NoDropColor
+                });
+            }
+
+            PieChartElement pie = new PieChartElement();
+            pie.SetSlices(slices);
+            visualizationContainer.Add(pie);
+
+            if (hasInvalid)
+                visualizationContainer.Add(new HelpBox("One or more loot items have no reward configured and are excluded from the chart.", HelpBoxMessageType.Warning));
+
+            if (total > 1.0001f)
+                visualizationContainer.Add(new HelpBox($"Total drop chance is {total * 100f:0.#}%, over 100%. Chances are shown relative to the total.", HelpBoxMessageType.Warning));
         }
     }
 }

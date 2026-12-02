@@ -6,34 +6,6 @@ namespace LootSystem
     [CreateAssetMenu(fileName = "DependentLootPool", menuName = "Scriptable Objects/Loot System/Dependent Loot Pool")]
     public class DependentLootPool : LootPool
     {
-        /// <summary>
-        /// Pull loot from the dependent list
-        /// </summary>
-        /// <param name="numberOfPulls">How many times it should pull from the list</param>
-        /// <param name="random">The source for the random number generator, defaults to <see cref="UnityRandomProvider"/> when null</param>
-        /// <returns>List of GameObjects containing the pulled items</returns>
-        public override List<LootDrop> PullLoot(int numberOfPulls = 1, IRandomProvider random = null)
-        {
-            List<LootDrop> pulledLoot = new List<LootDrop>();
-            List<int> hits;
-
-            IRandomProvider rng = random ?? UnityRandomProvider.Shared;
-
-            for (int pulls = 0; pulls < numberOfPulls; pulls++)
-            {
-                hits = SelectHits(lootPool, rng);
-
-                foreach (int hit in hits)
-                {
-                    LootPoolItem pulledItem = lootPool[hit];
-                    int amount = rng.NextInt(pulledItem.minCountItem, pulledItem.maxCountItem + 1);
-                    pulledLoot.Add(new LootDrop(pulledItem.item, amount));
-                }
-            }
-
-            return pulledLoot;
-        }
-
         protected override List<int> SelectHits(List<LootPoolItem> lootItems, IRandomProvider random)
         {
             List<int> hits = new List<int>();
@@ -99,8 +71,12 @@ namespace LootSystem
         /// <param name="amountToSubtract">The total amount which the other weights has to be adjusted</param>
         private void AdjustOtherWeights(int changedIndex, float amountToSubtract)
         {
-            float amountForEach = amountToSubtract / ValidIndexCount(changedIndex);
-            float remmaining = 0f;
+            int validIndexCount = ValidIndexCount(changedIndex);
+            if (validIndexCount == 0)
+                return;
+
+            float amountForEach = amountToSubtract / validIndexCount;
+            float remaining = 0f;
 
             for (int i = 0; i < lootPool.Count; i++)
             {
@@ -111,13 +87,13 @@ namespace LootSystem
 
                 if (lootPool[i].weight < 0f)
                 {
-                    remmaining += Mathf.Abs(lootPool[i].weight);
+                    remaining += Mathf.Abs(lootPool[i].weight);
                     lootPool[i].weight = 0f;
                 }
             }
 
-            if (remmaining > 0f)
-                AdjustOtherWeights(changedIndex, remmaining);
+            if (remaining > 0f)
+                AdjustOtherWeights(changedIndex, remaining);
         }
 
         /// <summary>

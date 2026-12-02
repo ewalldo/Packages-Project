@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace LootSystem
@@ -16,5 +17,10 @@ namespace LootSystem
         public override string DisplayName => $"{amount} {currencyId}";
 
         public override bool IsValid => !string.IsNullOrEmpty(currencyId);
+
+        public override void ResolveReward(IRandomProvider random, int curDepth, List<LootDrop> output)
+        {
+            output.Add(new LootDrop(this, amount));
+        }
     }
 }

@@ -14,10 +14,25 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   lootPool:
   - weight: 0.75
-    item: {fileID: 6890280240978353595, guid: 06593ca9005fddd44b289582cc0f5b6b, type: 3}
-    minCountItem: 1
-    maxCountItem: 2
+    reward:
+      rid: 2410407714831204426
   - weight: 0.25
-    item: {fileID: 5778202492230565274, guid: 4c6f0605513e2fd45924cedf2e819e1f, type: 3}
-    minCountItem: 1
-    maxCountItem: 2
+    reward:
+      rid: 2410407714831204427
+  references:
+    version: 2
+    RefIds:
+    - rid: 2410407714831204426
+      type: {class: PrefabReward, ns: LootSystem, asm: LootSystem}
+      data:
+        prefab: {fileID: 6890280240978353595, guid: 06593ca9005fddd44b289582cc0f5b6b,
+          type: 3}
+        minCountItem: 1
+        maxCountItem: 2
+    - rid: 2410407714831204427
+      type: {class: PrefabReward, ns: LootSystem, asm: LootSystem}
+      data:
+        prefab: {fileID: 5778202492230565274, guid: 4c6f0605513e2fd45924cedf2e819e1f,
+          type: 3}
+        minCountItem: 1
+        maxCountItem: 2
