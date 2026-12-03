@@ -12,8 +12,7 @@ namespace LootSystem
 
         protected override void OnWeightChanged(int index, float newWeight, VisualElement row)
         {
-            if (dependentLootPool == null)
-                dependentLootPool = target as DependentLootPool;
+            EnsureTarget();
 
             // ValidateWeights redistributes the other items' weights and mutates the ScriptableObject directly bypassing the SerializedObject flow.
             // Record the object for undo and mark it dirty ourselves, otherwise the change is neither undoable or saved to disk.
@@ -88,6 +87,74 @@ namespace LootSystem
 
             if (total > 1.0001f)
                 visualizationContainer.Add(new HelpBox($"Total drop chance is {total * 100f:0.#}%, over 100%. Chances are shown relative to the total.", HelpBoxMessageType.Warning));
+        }
+
+        protected override void BuildToolbar(VisualElement container)
+        {
+            container.style.flexDirection = FlexDirection.Row;
+            container.style.justifyContent = Justify.Center;
+            container.style.marginTop = 8;
+
+            Button normalize = new Button(NormalizeWeights) { text = "Normalize to 100%", tooltip = "Adjusts all weights proportionally so they add up to 100%" };
+            Button distribute = new Button(DistributeEvenly) { text = "Distribute evenly", tooltip = "Sets all weights to the same value so they add up to 100%" };
+
+            distribute.style.marginLeft = 6;
+            container.Add(normalize);
+            container.Add(distribute);
+        }
+
+        private void NormalizeWeights()
+        {
+            EnsureTarget();
+
+            IReadOnlyList<LootPoolItem> items = dependentLootPool.LootPoolList;
+            float total = 0f;
+            for (int i = 0; i < items.Count; i++)
+                total += items[i].weight;
+
+            if (total <= 0f)
+            {
+                DistributeEvenly();
+                return;
+            }
+
+            if (total >= 1f)
+                return;
+
+            ApplyWeights(index => items[index].weight / total);
+        }
+
+        private void DistributeEvenly()
+        {
+            EnsureTarget();
+
+            int count = dependentLootPool.LootPoolList.Count;
+            if (count == 0)
+                return;
+
+            float even = 1f / count;
+            ApplyWeights(_ => even);
+        }
+
+        private void ApplyWeights(System.Func<int, float> weightForIndex)
+        {
+            Undo.RecordObject(dependentLootPool, "Adjust Loot Weights");
+
+            int count = dependentLootPool.LootPoolList.Count;
+            for (int i = 0; i < count; i++)
+                dependentLootPool.LootPoolList[i].weight = Mathf.Clamp01(weightForIndex(i));
+
+            EditorUtility.SetDirty(dependentLootPool);
+            serializedObject.Update();
+
+            RefreshVisualization();
+            listView.schedule.Execute(() => listView.RefreshItems());
+        }
+
+        private void EnsureTarget()
+        {
+            if (dependentLootPool == null)
+                dependentLootPool = target as DependentLootPool;
         }
     }
 }
