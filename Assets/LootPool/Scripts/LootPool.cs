@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -15,13 +16,37 @@ namespace LootSystem
         public IReadOnlyList<LootPoolItem> LootPoolList => lootPool;
 
         /// <summary>
-        /// Pull loot from the loot pool
+        /// Pull loot from the loot pool using a unseeded random source
+        /// </summary>
+        /// <param name="numberOfPulls">How many times it should pull from the pool</param>
+        /// <returns>List of LootDrop containing the pulled loot information</returns>
+        public List<LootDrop> PullLoot(int numberOfPulls)
+        {
+            return PullLoot(numberOfPulls, UnityRandomProvider.Shared);
+        }
+
+        /// <summary>
+        /// Pull loot from the loot pool using a fixed seed. The same seed always produces the same result.
+        /// </summary>
+        /// <param name="numberOfPulls">How many times it should pull from the pool</param>
+        /// <param name="seed">The seed value for the random number generator</param>
+        /// <returns>List of LootDrop containing the pulled loot information</returns>
+        public List<LootDrop> PullLoot(int numberOfPulls, int seed)
+        {
+            return PullLoot(numberOfPulls, new SeededRandomProvider(seed));
+        }
+
+        /// <summary>
+        /// Pull loot from the loot pool using the supplied random source
         /// </summary>
         /// <param name="numberOfPulls">How many times it should pull from the pool</param>
         /// <param name="random">The source for the random number generator, defaults to <see cref="UnityRandomProvider"/> when null</param>
         /// <returns>List of LootDrop containing the pulled loot information</returns>
-        public List<LootDrop> PullLoot(int numberOfPulls = 1, IRandomProvider random = null)
+        public List<LootDrop> PullLoot(int numberOfPulls, IRandomProvider random)
         {
+            if (numberOfPulls <= 0)
+                throw new ArgumentException(nameof(numberOfPulls), "Number of pulls should be a value greater than zero.");
+
             List<LootDrop> pulledLoot = new List<LootDrop>();
             List<int> hits;
 

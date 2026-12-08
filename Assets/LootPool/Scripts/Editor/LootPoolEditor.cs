@@ -14,6 +14,7 @@ namespace LootSystem
 
         protected ListView listView;
         protected VisualElement visualizationContainer;
+        private VisualElement simulationResults;
 
         private static List<Type> rewardTypes;
         private static List<string> rewardTypeNames;
@@ -36,7 +37,7 @@ namespace LootSystem
             BuildToolbar(toolbar);
 
             root.Add(BuildVisualizationSection());
-            //root.Add(BuildSimulationSection()); // Placeholder TODO
+            root.Add(BuildSimulationSection());
 
             RefreshVisualization();
 
@@ -263,6 +264,103 @@ namespace LootSystem
 
             ScheduleRefresh();
             listView.schedule.Execute(() => listView.RefreshItems());
+        }
+
+        private VisualElement BuildSimulationSection()
+        {
+            VisualElement section = new VisualElement();
+            section.style.marginTop = 14;
+            section.style.paddingTop = 8;
+            section.style.borderTopWidth = 1;
+            section.style.borderTopColor = new Color(0.5f, 0.5f, 0.5f, 0.3f);
+
+            Label heading = new Label("Simulation");
+            heading.style.unityFontStyleAndWeight = FontStyle.Bold;
+            heading.style.fontSize = 13;
+            heading.style.marginBottom = 6;
+            heading.style.unityTextAlign = TextAnchor.MiddleCenter;
+            section.Add(heading);
+
+            VisualElement controls = new VisualElement();
+
+            IntegerField pullsField = new IntegerField("Pulls") { value = 1000 };
+            controls.Add(pullsField);
+
+            Toggle seedToggle = new Toggle("Use fixed seed?");
+            controls.Add(seedToggle);
+
+            IntegerField seedField = new IntegerField("Seed") { value = 0 };
+            seedField.style.marginLeft = 10;
+            seedField.SetEnabled(false);
+            controls.Add(seedField);
+
+            seedToggle.RegisterValueChangedCallback(evt => seedField.SetEnabled(evt.newValue));
+
+            Button simulateButton = new Button(() => RunSimulation(pullsField.value, seedToggle.value, seedField.value))
+            {
+                text = "Simulate"
+            };
+            simulateButton.style.marginTop = 14;
+            simulateButton.style.width = 120;
+            simulateButton.style.alignSelf = Align.Center;
+            controls.Add(simulateButton);
+
+            section.Add(controls);
+
+            simulationResults = new VisualElement();
+            simulationResults.style.marginTop = 8;
+            section.Add(simulationResults);
+
+            return section;
+        }
+
+        private void RunSimulation(int pulls, bool useSeed, int seed)
+        {
+            simulationResults.Clear();
+
+            pulls = Mathf.Clamp(pulls, 1, 1_000_000);
+            List<LootDrop> drops = useSeed ? lootPool.PullLoot(pulls, seed) : lootPool.PullLoot(pulls);
+
+            Dictionary<string, int> totals = new Dictionary<string, int>();
+            List<string> order = new List<string>();
+            int grandTotal = 0;
+
+            foreach (LootDrop drop in drops)
+            {
+                string name = drop.Reward != null ? drop.Reward.DisplayName : "(none)";
+                if (!totals.ContainsKey(name))
+                {
+                    totals[name] = 0;
+                    order.Add(name);
+                }
+                totals[name] += drop.Amount;
+                grandTotal += drop.Amount;
+            }
+
+            simulationResults.Add(new Label($"{pulls} pulls produced {grandTotal} item(s).")
+            {
+                style = { marginBottom = 6, opacity = 0.75f }
+            });
+
+            if (grandTotal == 0)
+            {
+                simulationResults.Add(new HelpBox("No items dropped in this simulation.", HelpBoxMessageType.Info));
+                return;
+            }
+
+            int max = 0;
+            foreach (string name in order)
+                max = Mathf.Max(max, totals[name]);
+
+            order.Sort((a, b) => totals[b].CompareTo(totals[a]));
+
+            for (int i = 0; i < order.Count; i++)
+            {
+                string name = order[i];
+                float perPull = (float)totals[name] / pulls;
+                float fraction = max > 0 ? (float)totals[name] / max : 0f;
+                simulationResults.Add(BuildBar(name, fraction, $"{totals[name]}  ({perPull:0.##}/pull)", StyleUtils.GetItemColor(i)));
+            }
         }
 
         private static void EnsureRewardTypes()
