@@ -6,20 +6,23 @@ namespace LootSystem
     [CreateAssetMenu(fileName = "DependentLootPool", menuName = "Scriptable Objects/Loot System/Dependent Loot Pool")]
     public class DependentLootPool : LootPool
     {
-        protected override List<int> SelectHits(List<LootPoolItem> lootItems, IRandomProvider random)
+        protected override List<int> SelectHits(int numberOfPulls, IRandomProvider random)
         {
             List<int> hits = new List<int>();
 
-            float value = random.NextFloat();
-            float curSum = 0;
-
-            for (int i = 0; i < lootItems.Count; i++)
+            for (int n = 0; n < numberOfPulls; n++)
             {
-                curSum += lootItems[i].weight;
-                if (curSum >= value)
+                float value = random.NextFloat();
+                float curSum = 0;
+
+                for (int i = 0; i < lootPool.Count; i++)
                 {
-                    hits.Add(i);
-                    break;
+                    curSum += lootPool[i].weight;
+                    if (curSum >= value)
+                    {
+                        hits.Add(i);
+                        break;
+                    }
                 }
             }
 
@@ -49,7 +52,7 @@ namespace LootSystem
         /// </summary>
         /// <param name="changedIndex">The index of the item which had the weight changed</param>
         /// <returns>The max allowed value for the weight in the <paramref name="changedIndex"/> index</returns>
-        private float CalculateMaxAllowed(int changedIndex)
+        protected float CalculateMaxAllowed(int changedIndex)
         {
             float maxAllowed = 1f;
 
@@ -69,7 +72,7 @@ namespace LootSystem
         /// </summary>
         /// <param name="changedIndex">The index of the item which had the weight changed</param>
         /// <param name="amountToSubtract">The total amount which the other weights has to be adjusted</param>
-        private void AdjustOtherWeights(int changedIndex, float amountToSubtract)
+        protected void AdjustOtherWeights(int changedIndex, float amountToSubtract)
         {
             int validIndexCount = ValidIndexCount(changedIndex);
             if (validIndexCount == 0)
@@ -101,7 +104,7 @@ namespace LootSystem
         /// </summary>
         /// <param name="changedIndex">The index of the item which had the weight changed</param>
         /// <returns>The number of the items which can have their weight changed</returns>
-        private int ValidIndexCount(int changedIndex)
+        protected int ValidIndexCount(int changedIndex)
         {
             int count = 0;
 

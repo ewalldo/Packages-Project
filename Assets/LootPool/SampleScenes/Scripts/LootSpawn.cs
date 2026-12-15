@@ -35,8 +35,8 @@ namespace LootSystem.Samples
         {
             if (spriteRenderer.enabled)
             {
-                independentLootPool.SpawnDrop(transform.position, offsetRange, numIndependentPulls);
-                dependentLootPool.SpawnDrop(transform.position, offsetRange, numDependentPulls);
+                independentLootPool.SpawnDrop(numIndependentPulls, transform.position, offsetRange);
+                dependentLootPool.SpawnDrop(numDependentPulls, transform.position, offsetRange);
                 spriteRenderer.enabled = false;
 
                 GameObject explosion = Instantiate(particleSystemSimpleExplosion);

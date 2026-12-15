@@ -48,36 +48,58 @@ namespace LootSystem
                 throw new ArgumentException(nameof(numberOfPulls), "Number of pulls should be a value greater than zero.");
 
             List<LootDrop> pulledLoot = new List<LootDrop>();
-            List<int> hits;
-
             IRandomProvider rng = random ?? UnityRandomProvider.Shared;
 
-            for (int pulls = 0; pulls < numberOfPulls; pulls++)
-            {
-                hits = SelectHits(lootPool, rng);
-
-                foreach (int hit in hits)
-                {
-                    LootPoolItem pulledItem = lootPool[hit];
-                    ResolveReward(pulledItem.reward, rng, 0, pulledLoot);
-                }
-            }
+            PullInto(numberOfPulls, rng, 0, pulledLoot);
 
             return pulledLoot;
         }
 
         /// <summary>
-        /// Pulls and spawn the loot from the loot pool
+        /// Pulls and spawn the loot directly from the loot pool. Prefab rewards are instantiated, while other rewards are ignored.
+        /// The offset is applied uniformly to all axes.
         /// </summary>
+        /// <param name="numberOfPulls">How many times it should pull from the loot list</param>
         /// <param name="spawnPosition">The central position where the loot will be spawned</param>
         /// <param name="offsetRange">The offset range from the <paramref name="spawnPosition"/> (calculated independent for each item)</param>
-        /// <param name="numberOfPulls">How many times it should pull from the loot list</param>
+        /// <param name="rotation">The rotation for the spawned loot. When null, the prefab's own rotation is kept</param>
         /// <param name="spawnParent">The transform parent for the spawned loot</param>
         /// <param name="random">The source for the random number generator, defaults to <see cref="UnityRandomProvider"/> when null</param>
-        public void SpawnDrop(Vector3 spawnPosition, Vector3 offsetRange, int numberOfPulls = 1, Transform spawnParent = null, IRandomProvider random = null)
+        public List<GameObject> SpawnDrop(int numberOfPulls, Vector3 spawnPosition, float offsetRange, Quaternion? rotation = null, Transform spawnParent = null, IRandomProvider random = null)
+        {
+            return SpawnDrop(numberOfPulls, spawnPosition, new Vector3(offsetRange, offsetRange, offsetRange), rotation, spawnParent, random);
+        }
+
+        /// <summary>
+        /// Pulls and spawn the loot directly from the loot pool. Prefab rewards are instantiated, while other rewards are ignored.
+        /// No offset is applied.
+        /// </summary>
+        /// <param name="numberOfPulls">How many times it should pull from the loot list</param>
+        /// <param name="spawnPosition">The central position where the loot will be spawned</param>
+        /// <param name="rotation">The rotation for the spawned loot. When null, the prefab's own rotation is kept</param>
+        /// <param name="spawnParent">The transform parent for the spawned loot</param>
+        /// <param name="random">The source for the random number generator, defaults to <see cref="UnityRandomProvider"/> when null</param>
+        public List<GameObject> SpawnDrop(int numberOfPulls, Vector3 spawnPosition, Quaternion? rotation = null, Transform spawnParent = null, IRandomProvider random = null)
+        {
+            return SpawnDrop(numberOfPulls, spawnPosition, Vector3.zero, rotation, spawnParent, random);
+        }
+
+        /// <summary>
+        /// Pulls and spawn the loot directly from the loot pool. Prefab rewards are instantiated, while other rewards are ignored.
+        /// </summary>
+        /// <param name="numberOfPulls">How many times it should pull from the loot list</param>
+        /// <param name="spawnPosition">The central position where the loot will be spawned</param>
+        /// <param name="offsetRange">The offset range from the <paramref name="spawnPosition"/> (calculated independent for each item)</param>
+        /// <param name="rotation">The rotation for the spawned loot. When null, the prefab's own rotation is kept</param>
+        /// <param name="spawnParent">The transform parent for the spawned loot</param>
+        /// <param name="random">The source for the random number generator, defaults to <see cref="UnityRandomProvider"/> when null</param>
+        /// <returns>The list of spawned instances of the loot</returns>
+        public List<GameObject> SpawnDrop(int numberOfPulls, Vector3 spawnPosition, Vector3 offsetRange, Quaternion? rotation = null, Transform spawnParent = null, IRandomProvider random = null)
         {
             IRandomProvider rng = random ?? UnityRandomProvider.Shared;
+
             List<LootDrop> pulledLoot = PullLoot(numberOfPulls, rng);
+            List<GameObject> spawned = new List<GameObject>();
 
             foreach (LootDrop drop in pulledLoot)
             {
@@ -90,10 +112,16 @@ namespace LootSystem
                             spawnPosition.x + rng.NextFloat(-offsetRange.x, offsetRange.x),
                             spawnPosition.y + rng.NextFloat(-offsetRange.y, offsetRange.y),
                             spawnPosition.z + rng.NextFloat(-offsetRange.z, offsetRange.z));
-                        spawnedLoot.transform.rotation = Quaternion.identity;
+
+                        if (rotation.HasValue)
+                            spawnedLoot.transform.rotation = rotation.Value;
+
+                        spawned.Add(spawnedLoot);
                     }
                 }
             }
+
+            return spawned;
         }
 
         protected void ResolveReward(LootReward reward, IRandomProvider random, int curDepth, List<LootDrop> output)
@@ -106,43 +134,13 @@ namespace LootSystem
 
         internal void PullInto(int numberOfPulls, IRandomProvider random, int curDepth, List<LootDrop> output)
         {
-            List<int> hits;
+            List<int> hits = SelectHits(numberOfPulls, random);
 
-            for (int pulls = 0; pulls < numberOfPulls; pulls++)
+            foreach (int hit in hits)
             {
-                hits = SelectHits(lootPool, random);
-
-                foreach (int hit in hits)
-                {
-                    LootPoolItem pulledItem = lootPool[hit];
-                    ResolveReward(pulledItem.reward, random, curDepth + 1, output);
-                }
+                LootPoolItem pulledItem = lootPool[hit];
+                ResolveReward(pulledItem.reward, random, curDepth + 1, output);
             }
-        }
-
-        /// <summary>
-        /// Pulls and spawn the loot from the loot pool
-        /// </summary>
-        /// <param name="spawnPosition">The central position where the loot will be spawned</param>
-        /// <param name="offsetRange">The offset range from the <paramref name="spawnPosition"/> (calculated independent for each item)</param>
-        /// <param name="numberOfPulls">How many times it should pull from the loot list</param>
-        /// <param name="spawnParent">The transform parent for the spawned loot</param>
-        /// <param name="random">The source for the random number generator, defaults to <see cref="UnityRandomProvider"/> when null</param>
-        public void SpawnDrop(Vector3 spawnPosition, float offsetRange, int numberOfPulls = 1, Transform spawnParent = null, IRandomProvider random = null)
-        {
-            SpawnDrop(spawnPosition, new Vector3(offsetRange, offsetRange, offsetRange), numberOfPulls, spawnParent, random);
-        }
-
-        /// <summary>
-        /// Pulls and spawn the loot from the loot pool
-        /// </summary>
-        /// <param name="spawnPosition">The central position where the loot will be spawned</param>
-        /// <param name="numberOfPulls">How many times it should pull from the loot list</param>
-        /// <param name="spawnParent">The transform parent for the spawned loot</param>
-        /// <param name="random">The source for the random number generator, defaults to <see cref="UnityRandomProvider"/> when null</param>
-        public void SpawnDrop(Vector3 spawnPosition, int numberOfPulls = 1, Transform spawnParent = null, IRandomProvider random = null)
-        {
-            SpawnDrop(spawnPosition, Vector3.zero, numberOfPulls, spawnParent, random);
         }
 
         private void OnValidate()
@@ -174,10 +172,10 @@ namespace LootSystem
         }
 
         /// <summary>
-        /// Selects the item indices that dropped for a single pull
+        /// Selects the item indices that dropped for the specified number of pulls
         /// </summary>
         /// <returns>List containing the selected item indices</returns>
-        protected abstract List<int> SelectHits(List<LootPoolItem> lootItems, IRandomProvider random);
+        protected abstract List<int> SelectHits(int numberOfPulls, IRandomProvider random);
 
         public static string GetNameOfLootPool => nameof(lootPool);
     }

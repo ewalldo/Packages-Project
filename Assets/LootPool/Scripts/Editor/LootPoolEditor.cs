@@ -14,7 +14,7 @@ namespace LootSystem
 
         protected ListView listView;
         protected VisualElement visualizationContainer;
-        private VisualElement simulationResults;
+        protected VisualElement simulationResults;
 
         private static List<Type> rewardTypes;
         private static List<string> rewardTypeNames;
@@ -283,18 +283,19 @@ namespace LootSystem
 
             VisualElement controls = new VisualElement();
 
-            IntegerField pullsField = new IntegerField("Pulls") { value = 1000 };
-            controls.Add(pullsField);
-
             Toggle seedToggle = new Toggle("Use fixed seed?");
             controls.Add(seedToggle);
 
             IntegerField seedField = new IntegerField("Seed") { value = 0 };
             seedField.style.marginLeft = 10;
             seedField.SetEnabled(false);
+            seedToggle.RegisterValueChangedCallback(evt => seedField.SetEnabled(evt.newValue));
             controls.Add(seedField);
 
-            seedToggle.RegisterValueChangedCallback(evt => seedField.SetEnabled(evt.newValue));
+            IntegerField pullsField = new IntegerField("Pulls to simulate") { value = 1000 };
+            controls.Add(pullsField);
+
+            BuildExtraSimulationOptions(controls);
 
             Button simulateButton = new Button(() => RunSimulation(pullsField.value, seedToggle.value, seedField.value))
             {
@@ -314,54 +315,57 @@ namespace LootSystem
             return section;
         }
 
-        private void RunSimulation(int pulls, bool useSeed, int seed)
-        {
-            simulationResults.Clear();
+        protected virtual void BuildExtraSimulationOptions(VisualElement container) { }
 
-            pulls = Mathf.Clamp(pulls, 1, 1_000_000);
-            List<LootDrop> drops = useSeed ? lootPool.PullLoot(pulls, seed) : lootPool.PullLoot(pulls);
+        protected abstract void RunSimulation(int pulls, bool useSeed, int seed);
+        //private void RunSimulation(int pulls, bool useSeed, int seed)
+        //{
+        //    simulationResults.Clear();
 
-            Dictionary<string, int> totals = new Dictionary<string, int>();
-            List<string> order = new List<string>();
-            int grandTotal = 0;
+        //    pulls = Mathf.Clamp(pulls, 1, 1_000_000);
+        //    List<LootDrop> drops = useSeed ? lootPool.PullLoot(pulls, seed) : lootPool.PullLoot(pulls);
 
-            foreach (LootDrop drop in drops)
-            {
-                string name = drop.Reward != null ? drop.Reward.DisplayName : "(none)";
-                if (!totals.ContainsKey(name))
-                {
-                    totals[name] = 0;
-                    order.Add(name);
-                }
-                totals[name] += drop.Amount;
-                grandTotal += drop.Amount;
-            }
+        //    Dictionary<string, int> totals = new Dictionary<string, int>();
+        //    List<string> order = new List<string>();
+        //    int grandTotal = 0;
 
-            simulationResults.Add(new Label($"{pulls} pulls produced {grandTotal} item(s).")
-            {
-                style = { marginBottom = 6, opacity = 0.75f }
-            });
+        //    foreach (LootDrop drop in drops)
+        //    {
+        //        string name = drop.Reward != null ? drop.Reward.DisplayName : "(none)";
+        //        if (!totals.ContainsKey(name))
+        //        {
+        //            totals[name] = 0;
+        //            order.Add(name);
+        //        }
+        //        totals[name] += drop.Amount;
+        //        grandTotal += drop.Amount;
+        //    }
 
-            if (grandTotal == 0)
-            {
-                simulationResults.Add(new HelpBox("No items dropped in this simulation.", HelpBoxMessageType.Info));
-                return;
-            }
+        //    simulationResults.Add(new Label($"{pulls} pulls produced {grandTotal} item(s).")
+        //    {
+        //        style = { marginBottom = 6, opacity = 0.75f }
+        //    });
 
-            int max = 0;
-            foreach (string name in order)
-                max = Mathf.Max(max, totals[name]);
+        //    if (grandTotal == 0)
+        //    {
+        //        simulationResults.Add(new HelpBox("No items dropped in this simulation.", HelpBoxMessageType.Info));
+        //        return;
+        //    }
 
-            order.Sort((a, b) => totals[b].CompareTo(totals[a]));
+        //    int max = 0;
+        //    foreach (string name in order)
+        //        max = Mathf.Max(max, totals[name]);
 
-            for (int i = 0; i < order.Count; i++)
-            {
-                string name = order[i];
-                float perPull = (float)totals[name] / pulls;
-                float fraction = max > 0 ? (float)totals[name] / max : 0f;
-                simulationResults.Add(BuildBar(name, fraction, $"{totals[name]}  ({perPull:0.##}/pull)", StyleUtils.GetItemColor(i)));
-            }
-        }
+        //    order.Sort((a, b) => totals[b].CompareTo(totals[a]));
+
+        //    for (int i = 0; i < order.Count; i++)
+        //    {
+        //        string name = order[i];
+        //        float perPull = (float)totals[name] / pulls;
+        //        float fraction = max > 0 ? (float)totals[name] / max : 0f;
+        //        simulationResults.Add(BuildBar(name, fraction, $"{totals[name]}  ({perPull:0.##}/pull)", StyleUtils.GetItemColor(i)));
+        //    }
+        //}
 
         private static void EnsureRewardTypes()
         {

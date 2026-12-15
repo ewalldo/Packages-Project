@@ -6,16 +6,19 @@ namespace LootSystem
     [CreateAssetMenu(fileName = "IndependentLootPool", menuName = "Scriptable Objects/Loot System/Independent Loot Pool")]
     public class IndependentLootPool : LootPool
     {
-        protected override List<int> SelectHits(List<LootPoolItem> lootItems, IRandomProvider random)
+        protected override List<int> SelectHits(int numberOfPulls, IRandomProvider random)
         {
             List<int> hits = new List<int>();
 
-            for (int i = 0; i < lootItems.Count; i++)
+            for (int n = 0; n < numberOfPulls; n++)
             {
-                float value = random.NextFloat();
+                for (int i = 0; i < lootPool.Count; i++)
+                {
+                    float value = random.NextFloat();
 
-                if (value <= lootItems[i].weight)
-                    hits.Add(i);
+                    if (value <= lootPool[i].weight)
+                        hits.Add(i);
+                }
             }
 
             return hits;

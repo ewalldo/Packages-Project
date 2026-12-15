@@ -1,3 +1,4 @@
+using Codice.CM.Common;
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
@@ -155,6 +156,102 @@ namespace LootSystem
         {
             if (dependentLootPool == null)
                 dependentLootPool = target as DependentLootPool;
+        }
+
+        protected override void RunSimulation(int pulls, bool useSeed, int seed)
+        {
+            simulationResults.Clear();
+
+            pulls = Mathf.Clamp(pulls, 1, 1_000_000);
+
+            // Keep track of how many times a specific reward was selected
+            Dictionary<string, int> totalSelected = new Dictionary<string, int>();
+            // Keep track of the amount for each specific reward
+            Dictionary<string, int> totalAmount = new Dictionary<string, int>();
+            // Keep track of how many times a pull resulted in no drops at all
+            int noDropCount = 0;
+
+            for (int i = 0; i < pulls; i++)
+            {
+                List<LootDrop> drops = RunOneSimulation(useSeed, seed);
+
+                if (drops.Count == 0)
+                {
+                    noDropCount++;
+                    continue;
+                }
+
+                foreach (LootDrop drop in drops)
+                {
+                    string name = drop.Reward != null ? drop.Reward.DisplayName : "(none)";
+                    if (!totalSelected.ContainsKey(name))
+                    {
+                        totalSelected[name] = 0;
+                        totalAmount[name] = 0;
+                    }
+                    totalSelected[name]++;
+                    totalAmount[name] += drop.Amount;
+                }
+            }
+
+            simulationResults.Add(new Label($"{pulls} pulls produced the following item(s).")
+            {
+                style = { marginBottom = 6, opacity = 0.75f, unityTextAlign = TextAnchor.MiddleCenter }
+            });
+
+            if (totalSelected.Count == 0)
+            {
+                simulationResults.Add(new HelpBox("No items dropped in this simulation.", HelpBoxMessageType.Info));
+                return;
+            }
+
+            List<PieChartElement.Slice> slices = new List<PieChartElement.Slice>();
+            for (int i = 0; i < lootPool.LootPoolList.Count; i++)
+            {
+                string name = lootPool.LootPoolList[i].reward.DisplayName;
+
+                if (!totalSelected.ContainsKey(name))
+                {
+                    slices.Add(new PieChartElement.Slice
+                    {
+                        label = $"{name}  0/{pulls} (0%)",
+                        value = 0,
+                        color = StyleUtils.GetItemColor(i)
+                    });
+                }
+                else
+                {
+                    float avgPerPull = (float)totalSelected[name] / pulls;
+                    float amountPerPull = (float)totalAmount[name] / totalSelected[name];
+                    slices.Add(new PieChartElement.Slice
+                    {
+                        label = $"{name}  {totalSelected[name]}/{pulls} ({avgPerPull * 100f:0.#}%) - ({amountPerPull:0.##}/pull)",
+                        value = avgPerPull,
+                        color = StyleUtils.GetItemColor(i)
+                    });
+                }
+            }
+
+            if (noDropCount > 0)
+            {
+                float noDropPercentage = (float)noDropCount / pulls;
+
+                slices.Add(new PieChartElement.Slice
+                {
+                    label = $"No drop {noDropCount}/{pulls} ({noDropPercentage * 100f:0.#}%)",
+                    value = noDropPercentage,
+                    color = StyleUtils.NoDropColor
+                });
+            }
+
+            PieChartElement pie = new PieChartElement();
+            pie.SetSlices(slices);
+            simulationResults.Add(pie);
+        }
+
+        protected virtual List<LootDrop> RunOneSimulation(bool useSeed, int seed)
+        {
+            return useSeed ? lootPool.PullLoot(1, seed) : lootPool.PullLoot(1);
         }
     }
 }
