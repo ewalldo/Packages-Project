@@ -143,34 +143,6 @@ namespace LootSystem
             }
         }
 
-        private void OnValidate()
-        {
-            ValidateMinMax(lootPool);
-        }
-
-        /// <summary>
-        /// Validate changes on the min/max of each item (number can't be negative and min can be larger than max)
-        /// </summary>
-        /// <param name="lootItems">The list of pool items to validate</param>
-        private void ValidateMinMax(List<LootPoolItem> lootItems)
-        {
-            foreach (LootPoolItem item in lootItems)
-            {
-                if (item.reward is PrefabReward prefabReward)
-                {
-                    if (prefabReward.minCountItem < 0)
-                        prefabReward.minCountItem = 0;
-                    if (prefabReward.maxCountItem < 0)
-                        prefabReward.maxCountItem = 0;
-
-                    if (prefabReward.minCountItem > prefabReward.maxCountItem)
-                    {
-                        prefabReward.maxCountItem = prefabReward.minCountItem;
-                    }
-                }
-            }
-        }
-
         /// <summary>
         /// Selects the item indices that dropped for the specified number of pulls
         /// </summary>

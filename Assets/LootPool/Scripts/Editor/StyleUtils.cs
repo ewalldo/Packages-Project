@@ -7,7 +7,7 @@ namespace LootSystem
         private static readonly Color noDropColor = new Color(0.45f, 0.45f, 0.45f, 1f);
 
         /// <summary>
-        /// The color used to represent the "no drop" portion of a dependent loot pool
+        /// The color used to represent the "no drop" portion of graphs/charts in the editor
         /// </summary>
         public static Color NoDropColor => noDropColor;
 
